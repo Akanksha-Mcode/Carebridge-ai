@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Optional: global small tweaks (safe to keep) */
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: white;
+  color: #0f172a; /* slate-900 */
+}
