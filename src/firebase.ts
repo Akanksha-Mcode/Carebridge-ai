@@ -18,16 +18,18 @@ export const signupUser = async (
   role: "patient" | "caregiver"
 ) => {
   try {
-    const res = await signInWithEmailAndPassword(auth, email, password);
+    // Try to create the user first
+    const res = await createUserWithEmailAndPassword(auth, email, password);
+    await setDoc(doc(db, "users", res.user.uid), {
+      email,
+      role,
+      createdAt: serverTimestamp(),
+    });
     return res.user;
   } catch (err: any) {
-    if (err.code === "auth/user-not-found") {
-      const res = await createUserWithEmailAndPassword(auth, email, password);
-      await setDoc(doc(db, "users", res.user.uid), {
-        email,
-        role,
-        createdAt: serverTimestamp(),
-      });
+    // If the email already exists, sign them in instead
+    if (err.code === "auth/email-already-in-use") {
+      const res = await signInWithEmailAndPassword(auth, email, password);
       return res.user;
     }
     throw err;
@@ -45,4 +47,5 @@ export const saveMedicineStatus = async (
     createdAt: serverTimestamp(),
   });
 };
+
 export { auth, db };
