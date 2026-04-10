@@ -1,5 +1,5 @@
 import { getAuth } from "firebase/auth";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
   Mic,
@@ -35,39 +35,25 @@ import { db } from "./firebase";
 // ─────────────────────────────────────────────────────────────
 // API CONFIGURATIONS
 // ─────────────────────────────────────────────────────────────
-const GROQ_API_KEY = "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";
+// 👇 PASTE YOUR NEW GROQ API KEY HERE 👇
+const GROQ_API_KEY = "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";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 
-// 👇 YOUR ELEVENLABS API KEY 👇
-const ELEVENLABS_API_KEY = "sk_1cbbdaf2886e5cae52b1d038cee4ae571237aa32bb6a63fa"; 
-
-const SYSTEM_PROMPT = `You are CareBridge AI, an empathetic healthcare companion for elderly patients in India.
-You MUST output your response ONLY as a raw JSON object. Do not add any conversational text.
-
-LANGUAGE RULES:
-- The user may speak English, Hindi, Bengali, Marathi, Gujarati, Tamil, Telugu, Kannada, or Odia.
-- You MUST reply in the EXACT SAME LANGUAGE and native script that the user spoke in.
-- KEEP IT SHORT. Maximum 1 or 2 short sentences. This is critical for the audio engine.
-
-{
-  "reply": "string (your short, warm response in the correct regional language)",
-  "isEmergency": boolean (true ONLY if user mentions: chest pain, can't breathe, severe pain, fallen, bleeding, stroke, heart attack, or regional emergency words),
-  "detectedLang": "string (the language code, e.g., 'en', 'hi', 'bn', 'mr', 'gu', 'ta', 'te', 'kn', 'or')",
-  "symptomSummary": "string (3-4 words in English summarizing the symptom)"
-}`;
+// 👇 PASTE YOUR ELEVENLABS API KEY HERE 👇
+const ELEVENLABS_API_KEY = "sk_b964be142c978d4dd145b4176463407ce86610c7947abc75"; 
 
 const EMERGENCY_KEYWORDS = [
   "help", "emergency", "chest pain", "can't breathe", "cannot breathe",
   "unconscious", "fell", "fall", "bleeding", "stroke", "heart attack",
-  "severe pain", "unbearable",
-  "मदद", "आपातकाल", "सीने में दर्द", "सांस नहीं", "बेहोश", "गिर गया", "बहुत दर्द",
-  "সাহায্য", "জরুরী", // Bengali
-  "मदत", "आणीबाणी", // Marathi
-  "મદદ", "કટોકટી", // Gujarati
-  "உதவி", "அவசரம்", // Tamil
-  "సహాయం", "అత్యవసర", // Telugu
-  "ಸಹಾಯ", "ತುರ್ತು", // Kannada
-  "ସାହାଯ୍ୟ", "ଜରୁରୀ" // Odia
+  "severe pain", "unbearable", "lonely", "alone", "depressed",
+  "मदद", "आपातकाल", "सीने में दर्द", "सांस नहीं", "बेहोश", "गिर गया", "बहुत दर्द", "अकेला",
+  "সাহায্য", "জরুরী", 
+  "मदत", "आणीबाणी", 
+  "મદદ", "કટોકટી", 
+  "உதவி", "அவசரம்", "தனிமை", "தனிமையாக",
+  "సహాయం", "అత్యవసర", 
+  "ಸಹಾಯ", "ತುರ್ತು", 
+  "ସାହାଯ୍ୟ", "ଜରୁରୀ" 
 ];
 
 let signupUser: any;
@@ -325,7 +311,7 @@ const CareBridgeApp = () => {
     </div>
   );
 
-  // ─── LISTENING / VOICE AI (WITH ELEVENLABS & TEXT FALLBACK) ───────────
+  // ─── LISTENING / VOICE AI ───────────
   const ListeningPage = () => {
     const [listening, setListening] = useState(false);
     const [transcript, setTranscript] = useState("");
@@ -333,7 +319,9 @@ const CareBridgeApp = () => {
     const [aiResponse, setAiResponse] = useState("");
     const [loading, setLoading] = useState(false);
     const [selectedLang, setSelectedLang] = useState<string>("en-IN");
+    
     const [currentAudioUrl, setCurrentAudioUrl] = useState<string>("");
+    const audioRef = useRef<HTMLAudioElement>(null);
 
     const languages = [
       { code: "en-IN", name: "English" },
@@ -347,7 +335,17 @@ const CareBridgeApp = () => {
       { code: "or-IN", name: "ଓଡ଼ିଆ (Odia)" }
     ];
 
+    const unlockAudioContext = () => {
+      if (audioRef.current) {
+        audioRef.current.src = "data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4LjI5LjEwMAAAAAAAAAAAAAAA//MUxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq";
+        audioRef.current.play().then(() => {
+          audioRef.current?.pause();
+        }).catch(e => console.warn("Browser requires more direct interaction.", e));
+      }
+    };
+
     const startListening = () => {
+      unlockAudioContext(); 
       setCurrentAudioUrl(""); 
       setAiResponse("");
 
@@ -375,6 +373,7 @@ const CareBridgeApp = () => {
 
     const handleTextSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        unlockAudioContext(); 
         if (!inputText.trim()) return;
         setTranscript(inputText);
         sendToGroq(inputText);
@@ -389,6 +388,24 @@ const CareBridgeApp = () => {
       let isEmergencyState = false;
       let summaryState = "Conversation";
 
+      // 🚨 NEW DYNAMIC PROMPT: Forces the exact language selected in the dropdown!
+      const currentLangName = languages.find(l => l.code === selectedLang)?.name || "English";
+
+      const DYNAMIC_PROMPT = `You are CareBridge AI, an empathetic healthcare companion for elderly patients.
+      You MUST output your response ONLY as a raw, valid JSON object. Do not add any conversational text.
+
+      CRITICAL LANGUAGE RULES:
+      - The user has actively selected the language: ${currentLangName}.
+      - You MUST write your 'reply' field in exactly ${currentLangName} and its native script.
+      - KEEP IT SHORT. Maximum 1 or 2 short sentences.
+
+      {
+        "reply": "string (your short, warm response strictly in ${currentLangName})",
+        "isEmergency": boolean (true ONLY if user mentions: chest pain, can't breathe, severe pain, fallen, bleeding, stroke, heart attack, loneliness, depressed, feeling alone, or regional emergency words),
+        "detectedLang": "${selectedLang}",
+        "symptomSummary": "string (3-4 words in English summarizing the symptom)"
+      }`;
+
       // 1. Get Text from Groq AI
       try {
         const res = await fetch(GROQ_URL, {
@@ -397,7 +414,7 @@ const CareBridgeApp = () => {
           body: JSON.stringify({
             model: "llama-3.3-70b-versatile",
             response_format: { type: "json_object" },
-            messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: text }],
+            messages: [{ role: "system", content: DYNAMIC_PROMPT }, { role: "user", content: text }],
             temperature: 0.2, max_tokens: 500,
           }),
         });
@@ -418,7 +435,7 @@ const CareBridgeApp = () => {
         parsedReply = "I'm having trouble connecting to the internet right now.";
       }
 
-      // Check for Emergency
+      // Fallback check for Emergency
       const lowerText = text.toLowerCase();
       if (EMERGENCY_KEYWORDS.some((w) => lowerText.includes(w))) {
         isEmergencyState = true;
@@ -431,8 +448,8 @@ const CareBridgeApp = () => {
       } else {
         setAiResponse(parsedReply);
         
-        // 🚨 2. GENERATE AUDIO AND PLAY VIA NATIVE JAVASCRIPT MEMORY 🚨
-        if (ELEVENLABS_API_KEY) {
+        // 2. GENERATE AUDIO AND PLAY VIA NATIVE JAVASCRIPT MEMORY 
+        if (ELEVENLABS_API_KEY && ELEVENLABS_API_KEY !== "YOUR_ELEVENLABS_API_KEY_HERE") {
           try {
             const ttsRes = await fetch("https://api.elevenlabs.io/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL", {
               method: "POST",
@@ -453,14 +470,12 @@ const CareBridgeApp = () => {
               const audioUrl = URL.createObjectURL(audioBlob);
               setCurrentAudioUrl(audioUrl); 
               
-              // THE PURE JAVASCRIPT FIX: Completely ignores React's delays
               const memoryAudio = new Audio(audioUrl);
               memoryAudio.play().catch(e => {
                 console.warn("Browser blocked background autoplay. You must click the physical Play button.", e);
               });
 
             } else {
-              // 🚨 IF THE API KEY FAILS OR YOU ARE OUT OF CREDITS, THIS WILL ALERT YOU 🚨
               const errorData = await ttsRes.text();
               console.error("ElevenLabs Error Data:", errorData);
               alert("ElevenLabs Error! You are likely out of Free Credits. Press F12 to check your browser console for details.");
@@ -535,6 +550,9 @@ const CareBridgeApp = () => {
               <p className="font-semibold text-gray-800 text-lg">{transcript}</p>
             </div>
           )}
+
+          {/* THIS AUDIO TAG IS ALWAYS IN THE DOM NOW */}
+          <audio ref={audioRef} className="hidden" />
 
           {aiResponse && (
             <div className="bg-blue-50 border border-blue-100 p-6 rounded-2xl shadow-sm">
