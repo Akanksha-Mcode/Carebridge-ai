@@ -449,7 +449,7 @@ const CareBridgeApp = () => {
         setAiResponse(parsedReply);
         
         // 2. GENERATE AUDIO AND PLAY VIA NATIVE JAVASCRIPT MEMORY 
-        if (ELEVENLABS_API_KEY && ELEVENLABS_API_KEY !== "YOUR_ELEVENLABS_API_KEY_HERE") {
+       if (ELEVENLABS_API_KEY) {
           try {
             const ttsRes = await fetch("https://api.elevenlabs.io/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL", {
               method: "POST",
